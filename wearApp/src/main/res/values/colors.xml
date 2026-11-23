@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tether brand palette (tools/icon/generate_icons.py) -->
+    <color name="tether_bg">#FF111B36</color>
+    <color name="tether_watch">#FF35E0C2</color>
+    <color name="tether_phone">#FFFF8A5C</color>
+    <color name="tether_line">#FFEAF0FF</color>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Tether" parent="@android:style/Theme.DeviceDefault">
+        <item name="android:windowBackground">@color/tether_bg</item>
+        <item name="android:colorBackground">@color/tether_bg</item>
+        <item name="android:textColorPrimary">@color/tether_line</item>
+        <item name="android:colorAccent">@color/tether_watch</item>
+        <!-- Android 12+ splash: navy background, watch + phone pop in, tether draws, knot ties (850 ms) -->
+        <item name="android:windowSplashScreenBackground">@color/tether_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon_animated</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+</resources>
