@@ -33,4 +33,4 @@ require_device() {
   fi
 }
 
-PKG=com.example.treaty.wear
+PKG=app.tether.wear

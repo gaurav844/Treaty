@@ -21,7 +21,7 @@ struct iOSApp: App {
 
     var body: some Scene {
         WindowGroup {
-            // Phase 0: the spike screen. M1 switches back to the Compose UI (ContentView / iosKit).
+            // Phase 0 spike screen; kept as a re-pair fallback until the real iOS app arrives in M6 (iosKit).
             SpikeView()
         }
     }

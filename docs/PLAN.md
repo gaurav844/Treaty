@@ -16,7 +16,7 @@ Date: 2026-11-23
 |---|---|---|
 | iOS build | Mac + Xcode, **free Apple ID (Personal Team)** | Builds expire every **7 days** → re-sign routine. Max 3 sideloaded apps. HealthKit + Background Modes must be confirmed as Personal-Team capabilities in Phase 0 (secondary sources say yes). The Linux box builds the watch app only. |
 | Watch state | **Standalone** (no Android phone, no Galaxy Wearable) | No phone-bridged notifications to collide with. Watch time comes only from Wi-Fi NTP or manual setting (see CTS risk). Bonding happens directly with the iPhone. |
-| Scaffold | **Reuse this "Treaty" KMP template**, keep the project name | `androidApp/` becomes `wearApp/`. The app is *branded* Tether. Packages go under `com.example.treaty.*` until you pick a real one (rename is cheap now and painful later, so tell me if you want e.g. `dev.gaurav.tether`). |
+| Scaffold | **Reuse this "Treaty" KMP template**, keep the project name | `androidApp/` becomes `wearApp/`. The app is *branded* Tether. Packages are `app.tether.*` (decided in M1, §9). |
 | Fitness granularity | **Raw samples** | Every HR sample and every step-count interval Health Services delivers is stored and synced, then de-duplicated in HealthKit via sync identifiers. |
 | Out of scope | Message replies, SMS, call audio | Calls: accept/reject only. Audio stays on the iPhone. |
 | iOS app scope *(2026-12-01)* | **Only for fitness sync (M6).** Notifications, calls, media and time use iOS's own ANCS/AMS/CTS, and Phase 0 showed the watch keeps that link up with no iOS app after the first pairing (§1.4). | M1–M5 are watch-only and built on Linux; no Mac needed until M6. The 7-day re-sign only pauses fitness sync. First pairing is done from iPhone Settings → Bluetooth, no app at all (§1.4, verified 2026-12-01). |
@@ -450,8 +450,10 @@ Each milestone ends with a short demo + notes in `docs/progress/Mx.md`.
 
 ## 9. Decisions log
 * 2026-11-23: plan approved. `iosKit` module: yes. CTS: drift/timezone detection only.
-* Package/bundle id: still `com.example.treaty.*`. The watch spike uses `com.example.treaty.wear`. The iOS spike bundle id
-  is `com.example.treaty.tether` and may need a unique suffix for the free team. To be finalised before M1.
+* Package/bundle id (decided 2026-12-01, M1): **`app.tether.*`**. `shared` → `app.tether.shared` (code under
+  `app.tether.{ble,ancs,ams,cts,proto}`), watch app id and code → `app.tether.wear`. The iOS bundle id becomes
+  `app.tether.ios` (+ team suffix if the free team needs one) when the iOS app is rebuilt in M6; until then the
+  Phase 0 spike keeps `com.example.treaty.tether`.
 * 2026-12-01: Phase 0 verdict **GO** (`docs/progress/phase0.md`). §1.4 changed: both sides reconnect; the watch keeps a
   background LE connect to the bonded iPhone, so the link no longer depends on the iOS app after the first pairing.
 * 2026-12-01 (approved): the iOS app is needed only for fitness sync. M1–M5 are watch-only; the

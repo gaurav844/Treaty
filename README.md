@@ -13,7 +13,7 @@ It speaks Apple's own accessory protocols (**ANCS**, **AMS**, **CTS**) and adds 
 ![Compose Multiplatform](https://img.shields.io/badge/Compose_Multiplatform-1.12.2-4285F4?logo=jetpackcompose&logoColor=white)
 ![Wear OS](https://img.shields.io/badge/Wear_OS-API_30%2B-34A853?logo=wearos&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-CoreBluetooth_%2B_HealthKit-000000?logo=apple&logoColor=white)
-![Status](https://img.shields.io/badge/status-Phase_0_spike-FF8A5C)
+![Status](https://img.shields.io/badge/status-M1_done-FF8A5C)
 
 </div>
 
@@ -28,17 +28,18 @@ the rest on top.
 
 | # | Feature | Protocol | Status |
 |---|---|---|---|
-| 1 | iPhone notifications on the watch, with dismiss | ANCS | 🧪 client built; waiting on the LE pairing test |
+| 1 | iPhone notifications on the watch, with dismiss | ANCS | 🧪 decoding live on the watch (spike); full client in M3 |
 | 2 | Accept / reject calls | ANCS actions | 📋 planned (M4) |
-| 3 | Media controls + time sync | AMS + CTS | 📋 planned (M5); CTS probe built |
-| 4 | Steps & heart rate → HealthKit | Custom GATT service | 📋 planned (M6); protocol designed |
+| 3 | Media controls + time sync | AMS + CTS | 📋 planned (M5); codecs built, CTS read on every link |
+| 4 | Steps & heart rate → HealthKit | Custom GATT service | 📋 planned (M6); protocol codecs built |
 
 Out of scope: message replies, SMS, call audio.
 
 ## Architecture
 
 One Bluetooth LE link carries four roles: the watch is both a **GATT server** (Tether's own service) and a
-**GATT client** (Apple's services, hosted by iOS).
+**GATT client** (Apple's services, hosted by iOS). Notifications, calls, media and time need **no iPhone app**:
+iOS serves ANCS/AMS/CTS itself and the watch keeps the link up. The iOS app only arrives in M6, for HealthKit.
 
 ```mermaid
 flowchart LR
@@ -62,9 +63,10 @@ flowchart LR
 
 **Design highlights**
 
-- **Always connected.** The watch keeps advertising whenever it's unlinked: immediately on disconnect, again from a
-  60 s watchdog, and on boot or Bluetooth restart. ADB-level Doze/standby exemptions keep it alive.
-  On iOS, state restoration plus a pending/auto reconnect means the link comes back without user action.
+- **Always connected, from both sides.** Whenever it's unlinked, the watch advertises *and* keeps a background LE
+  connect pending to the bonded iPhone, so the link returns whether iOS or the watch reconnects first: 0.8 s after a
+  Bluetooth toggle, about 1 s after the service starts on boot, seconds after walking back into range. ADB-level
+  Doze/standby exemptions keep it alive.
 - **Protocol code is pure Kotlin.** ANCS/AMS/CTS codecs and the sync protocol have no platform imports and are tested
   against golden byte vectors, including Data Source responses fragmented mid-UTF-8-codepoint.
 - **Custom fitness sync service**:
@@ -84,9 +86,9 @@ flowchart LR
 | Layer | Choice |
 |---|---|
 | Shared logic | Kotlin Multiplatform 2.4.21: protocol codecs, models, sync engine, Room KMP storage |
-| Watch | Wear OS (Android 14 on the test device), `android.bluetooth` GATT server + client, foreground service, Health Services |
+| Watch | Wear OS (Android 16 on the test device), `android.bluetooth` GATT server + client, foreground service, Health Services |
 | iPhone | Compose Multiplatform UI (`iosKit`), CoreBluetooth with state restoration, HealthKit via thin Swift wrappers |
-| Build | Gradle 9 / AGP 9 version catalog; Xcode project embedding the KMP framework |
+| Build | Gradle 9.9 / AGP 9.5 version catalog; Xcode project embedding the KMP framework (M6) |
 | Tooling | Bash + ADB scripts for device setup, Pillow-based icon generator |
 
 Dependency versions were checked against Maven Central / Google Maven at planning time. See [docs/PLAN.md §3](docs/PLAN.md#3-dependency-versions-latest-stable-checked-2026-11-23).
@@ -94,13 +96,14 @@ Dependency versions were checked against Maven Central / Google Maven at plannin
 ## Repository layout
 
 ```
-├── wearApp/            Wear OS app (Phase 0: ANCS spike: GATT server, advertiser, ANCS client, FGS)
-├── shared/             KMP module: protocol, models, sync, storage (filled in M1)
-├── iosApp/             Xcode project; Spike/ holds the CoreBluetooth pairing & reconnect test app
+├── wearApp/            Wear OS app, app.tether.wear (still the Phase 0 service; replaced in M2)
+├── shared/             KMP module, app.tether.*: ANCS / AMS / CTS / Tether protocol codecs (models, sync, storage later)
+├── iosApp/             Xcode project; Spike/ holds the Phase 0 CoreBluetooth test app (real iOS app in M6)
 ├── tools/
 │   ├── watch-setup.sh      install + always-connected hardening over ADB
 │   ├── watch-facts.sh      record OS / Bluetooth facts of the watch
 │   ├── watch-time-sync.sh  set the watch clock from this computer
+│   ├── watch-reconnect-timer.sh  time the reconnect after walking out of range
 │   └── icon/               single-source icon & splash generator
 └── docs/
     ├── PLAN.md             full plan: architecture, packet design, milestones, risks
@@ -120,41 +123,38 @@ tools/watch-time-sync.sh      # fix the watch clock (standalone watches have no 
 adb logcat -s TetherSpike     # watch the link come up
 ```
 
-### iPhone (macOS + Xcode)
+### Pair the iPhone (no app needed)
 
-1. Install Android Studio (JDK + Android SDK; Gradle builds the KMP framework) and an Xcode that supports your iOS version.
-2. Open `iosApp/iosApp.xcodeproj` → Signing & Capabilities → choose your team (a free Personal Team works; builds expire after 7 days).
-3. Turn on Developer Mode on the iPhone, then Run.
-4. Accept pairing and allow notification sharing. The spike app logs ANCS authorisation and reconnect events.
+1. Watch: Settings → Connections → Bluetooth (keep the screen open so the watch is discoverable).
+2. iPhone: Settings → Bluetooth → *Other Devices* → tap the watch, confirm the code on both.
+3. iPhone: Settings → Bluetooth → ⓘ next to the watch → turn on **Share System Notifications**.
 
-A quicker check without Xcode: connect from **nRF Connect** on the iPhone and read characteristic `7B370002-…`
-to trigger pairing. The full runbook is in [docs/progress/phase0.md](docs/progress/phase0.md).
+iOS opens the LE link itself and notifications start within seconds. To re-pair, first *Forget This Device* on the
+iPhone, then unpair the iPhone on the watch (never the Wear OS companion phone). Details: [docs/progress/phase0.md](docs/progress/phase0.md).
 
 ## Roadmap
 
 | Milestone | Scope | Done when |
 |---|---|---|
-| **Phase 0** | ANCS spike + always-connected groundwork | a live iPhone notification is decoded in watch logcat; the bond survives reboot |
-| M1 | Scaffold & codecs | KMP modules, `iosKit`, codec tests green on Linux |
-| M2 | Robust link | reconnect < 30 s after range loss, reboot or BT toggle; 24 h soak |
+| Phase 0 ✅ | ANCS spike + always-connected groundwork | a live iPhone notification is decoded in watch logcat; the bond survives reboot |
+| M1 ✅ | Scaffold & codecs | `app.tether` packages, codec tests green on Linux |
+| M2 | Robust link | reconnect < 30 s after range loss, reboot, BT toggle, iPhone reboot, with no iOS app; 24 h soak |
 | M3 | Notifications | 50/50 delivered, p95 < 3 s, two-way dismiss |
 | M4 | Calls | accept / reject from a full-screen watch UI |
 | M5 | Media + time | AMS controls; CTS drift detection |
-| M6 | Fitness sync | 24 h steps within ±2 %; zero duplicates or gaps across 10 interrupted syncs |
+| M6 | iOS app + fitness sync | 24 h steps within ±2 %; zero duplicates or gaps across 10 interrupted syncs |
 | M7 | Hardening | 72 h real-life run; full-day battery |
 
 The risk register (ANCS access, background limits, beta OS quirks, bond loss and more) is in [docs/PLAN.md §7](docs/PLAN.md#7-top-risks--mitigations).
 
 ## Current status
 
-Phase 0 is **in progress**.
+**Phase 0: GO** (2026-12-01), see [docs/progress/phase0.md](docs/progress/phase0.md). **M1 done**, see [docs/progress/M1.md](docs/progress/M1.md). Next: M2, the robust link.
 
-- ✅ The watch app builds, runs on a Galaxy Watch4 (SM-R870, Android 14), registers its GATT service and advertises.
-  It restarts after updates and reboots.
-- ✅ 10/10 codec unit tests pass.
-- ✅ The watch clock was corrected over ADB (it had drifted to 2024).
-- ⏳ **Next:** an LE pairing from the iPhone. The existing Classic Bluetooth link to the phone doesn't carry ANCS, so the
-  iPhone has to open an LE connection to Tether's service.
+- ✅ Live iPhone notifications decoded on a Galaxy Watch4 (SM-R870, Android 16) from iOS 27.3.
+- ✅ The link survives watch reboots, unattended OS updates, Bluetooth toggles and walking out of range, with no iOS app.
+- ✅ Pairing works from iPhone Settings alone.
+- ✅ Shared ANCS / AMS / CTS / Tether-protocol codecs with 40 golden-byte tests.
 
 ## Disclaimer
 
