@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if command -v adb >/dev/null 2>&1; then
-  ADB_BIN=adb
+  ADB_BIN="$(command -v adb)"   # absolute path: the adb() wrapper below would otherwise call itself
 else
   SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
   if [[ -z "$SDK_DIR" && -f "$ROOT/local.properties" ]]; then

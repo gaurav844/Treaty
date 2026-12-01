@@ -1,10 +1,6 @@
 package com.example.treaty.wear.spike
 
 import android.annotation.SuppressLint
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
@@ -32,8 +28,9 @@ import android.os.ParcelUuid
 /**
  * Foreground service that owns the BLE link (PLAN.md §1.3/§1.4):
  * GATT server + advertising (watch is the link-layer peripheral) and the ANCS client on the same link.
- * Always-connected behaviour: re-advertise immediately on disconnect, watchdog every 60 s,
- * restart on Bluetooth on/off, started on boot.
+ * Always-connected behaviour: whenever the link is down, both sides can reconnect: the watch advertises (for the
+ * iOS app) and keeps a background LE connect pending to the bonded iPhone (works without the iOS app, Phase 0
+ * finding 2026-12-01). Watchdog every 60 s, restart on Bluetooth on/off, started on boot.
  */
 @SuppressLint("MissingPermission") // SpikeActivity / BootReceiver only start us once permissions are granted
 class SpikeService : Service() {
@@ -58,7 +55,7 @@ class SpikeService : Service() {
         thread = HandlerThread("TetherBle").apply { start() }
         handler = Handler(thread.looper)
         btManager = getSystemService(BluetoothManager::class.java)
-        client = AncsSpikeClient(this, handler) { reason -> onLinkLost(reason) }
+        client = AncsSpikeClient(this, handler, onLinkUp = ::onLinkUp, onLinkLost = ::onLinkLost)
 
         val filter = IntentFilter().apply {
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
@@ -71,7 +68,7 @@ class SpikeService : Service() {
         }
 
         SpikeStatus.log("service created (SDK ${Build.VERSION.SDK_INT}, ${Build.MODEL})")
-        handler.post { if (adapter?.isEnabled == true) startBle() else SpikeStatus.link = "bluetooth off" }
+        handler.post { if (adapter?.isEnabled == true) startBle() else { SpikeStatus.link = "bluetooth off"; LinkIndicator.set(this, LinkState.OFF) } }
         handler.postDelayed(watchdog, WATCHDOG_MS)
     }
 
@@ -113,6 +110,7 @@ class SpikeService : Service() {
         server?.close()
         server = null
         SpikeStatus.link = "stopped"
+        LinkIndicator.set(this, LinkState.OFF)
     }
 
     private fun startAdvertising(fast: Boolean) {
@@ -137,6 +135,7 @@ class SpikeService : Service() {
         adv.startAdvertising(settings, data, scanResponse, advertiseCallback)
         advertisingMode = mode
         SpikeStatus.link = "advertising (${if (fast) "fast" else "balanced"})"
+        LinkIndicator.set(this, LinkState.SEARCHING)
         SpikeStatus.log("advertising ${if (fast) "LOW_LATENCY" else "BALANCED"}")
         handler.removeCallbacks(slowDown)
         if (fast) handler.postDelayed(slowDown, FAST_ADV_MS)
@@ -162,8 +161,16 @@ class SpikeService : Service() {
         linkDevice = device
         stopAdvertising()
         SpikeStatus.link = "connected ${device.address}"
+        LinkIndicator.set(this, LinkState.CONNECTING)
         SpikeStatus.bond = AncsSpikeClient.bondName(device.bondState)
         SpikeStatus.log("link up from ${device.address} bond=${SpikeStatus.bond}")
+        if (device.bondState == BluetoothDevice.BOND_BONDED) prefs.edit().putString(KEY_PHONE, device.address).apply()
+        if (client.isActive && !client.connected) {
+            // The iPhone connected first while our background connect was pending. Android 16 marks that pending
+            // client connected in the stack but never calls back (seen 2026-12-01), so swap it for a direct connect.
+            SpikeStatus.log("reconnect: iPhone connected first, replacing the pending background connect")
+            client.close()
+        }
         client.connect(device)
     }
 
@@ -172,7 +179,30 @@ class SpikeService : Service() {
         SpikeStatus.log("link lost: $reason")
         client.close()
         linkDevice = null
-        if (adapter?.isEnabled == true && server != null) startAdvertising(fast = true)
+        if (adapter?.isEnabled == true && server != null) {
+            startAdvertising(fast = true)
+            armReconnect()
+        }
+    }
+
+    /**
+     * Keep a background LE connect (autoConnect) pending to the bonded iPhone while the link is down. The stack
+     * scans at a low duty cycle and connects when the iPhone is in range; if the iPhone connects to us first, the
+     * same pending client attaches to that link. Measured: link ~16 s after the request with the iPhone nearby.
+     */
+    private fun armReconnect() {
+        if (linkDevice != null || client.isActive || adapter?.isEnabled != true) return
+        val phone = phoneDevice() ?: run { SpikeStatus.log("reconnect: no bonded iPhone known yet, advertising only"); return }
+        SpikeStatus.log("reconnect: background connect pending to ${phone.address}")
+        client.connect(phone, BluetoothDevice.TRANSPORT_LE, autoConnect = true)
+    }
+
+    /** The saved iPhone if it's still bonded; otherwise the one bonded device with Apple's iAP2 record. */
+    private fun phoneDevice(): BluetoothDevice? {
+        val bonded = adapter?.bondedDevices.orEmpty()
+        prefs.getString(KEY_PHONE, null)?.let { a -> bonded.firstOrNull { it.address == a }?.let { return it } }
+        return bonded.singleOrNull { d -> d.uuids?.contains(IAP2_UUID) == true }
+            ?.also { prefs.edit().putString(KEY_PHONE, it.address).apply() }
     }
 
     private val watchdog = object : Runnable {
@@ -187,7 +217,9 @@ class SpikeService : Service() {
                         linkDevice == null && advertisingMode == null -> {
                             SpikeStatus.log("watchdog: not advertising, restarting")
                             startAdvertising(fast = true)
+                            armReconnect()
                         }
+                        linkDevice == null && !client.isActive -> armReconnect()
                     }
                 }
             } catch (t: Throwable) {
@@ -213,7 +245,11 @@ class SpikeService : Service() {
         override fun onServiceAdded(status: Int, service: BluetoothGattService) {
             handler.post {
                 SpikeStatus.log("GATT server: service added status=$status")
-                if (status == BluetoothGatt.GATT_SUCCESS) startAdvertising(fast = true)
+                // The bonded iPhone can connect before this callback arrives; don't advertise over a live link.
+                if (status == BluetoothGatt.GATT_SUCCESS && linkDevice == null) {
+                    startAdvertising(fast = true)
+                    armReconnect()
+                }
             }
         }
 
@@ -283,30 +319,18 @@ class SpikeService : Service() {
     // ---- foreground notification ---------------------------------------------------------------
 
     private fun startInForeground() {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Tether link", NotificationManager.IMPORTANCE_LOW),
+        startForeground(
+            LinkIndicator.NOTIF_ID, LinkIndicator.notification(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
         )
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, SpikeActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-        )
-        val n = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(com.example.treaty.wear.R.drawable.ic_stat_tether)
-            .setColor(getColor(com.example.treaty.wear.R.color.tether_watch))
-            .setContentTitle("Tether")
-            .setContentText("Keeping iPhone link alive")
-            .setOngoing(true)
-            .setContentIntent(open)
-            .build()
-        startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
     }
 
     companion object {
-        private const val CHANNEL_ID = "tether_link"
-        private const val NOTIF_ID = 1
         private const val WATCHDOG_MS = 60_000L
         private const val FAST_ADV_MS = 30_000L
         private const val KEY_EVER_BONDED = "ever_bonded"
+        private const val KEY_PHONE = "phone_address"
+        /** Apple's iAP2 SDP record: picks out the bonded iPhone before Tether has saved its address. */
+        private val IAP2_UUID = ParcelUuid.fromString("00000000-deca-fade-deca-deafdecacafe")
         private val INFO_VALUE = byteArrayOf(1) // protoVersion; full Info layout comes in M6
 
         fun start(context: Context) {

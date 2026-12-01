@@ -1,6 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// Phase 0 spike: plain platform APIs only (no Compose, no extra deps).
+// Phase 0 spike: plain platform APIs (no Compose); only the Wear status-indicator libraries.
 // M1 turns this into the real Wear OS app.
 plugins {
     alias(libs.plugins.androidApplication)
@@ -13,6 +13,9 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.wear.ongoing)
+    implementation(libs.wear.complications.dataSource)
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.testJunit)
 }

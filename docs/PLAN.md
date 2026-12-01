@@ -3,7 +3,8 @@
 Galaxy Watch 4 (Wear OS) ⇄ iPhone 15 Pro (iOS 27 beta) over standard Apple BLE services
 (ANCS / AMS / CTS) plus one custom GATT service for fitness sync.
 
-Status: **APPROVED 2026-11-23** — `iosKit` module, drift-only CTS. Phase 0 in progress.
+Status: **APPROVED 2026-11-23** — `iosKit` module, drift-only CTS. Phase 0: **GO** (2026-12-01).
+**Approved 2026-12-01:** watch-only until M6; the iOS app arrives with fitness sync (§0, §6). Pairing is done from iPhone Settings (§1.4).
 Personal-use app: the goal is a seamless, always-connected link (see §1.4). No git operations unless explicitly requested.
 Date: 2026-11-23
 
@@ -18,6 +19,7 @@ Date: 2026-11-23
 | Scaffold | **Reuse this "Treaty" KMP template**, keep the project name | `androidApp/` becomes `wearApp/`. The app is *branded* Tether. Packages go under `com.example.treaty.*` until you pick a real one (rename is cheap now and painful later, so tell me if you want e.g. `dev.gaurav.tether`). |
 | Fitness granularity | **Raw samples** | Every HR sample and every step-count interval Health Services delivers is stored and synced, then de-duplicated in HealthKit via sync identifiers. |
 | Out of scope | Message replies, SMS, call audio | Calls: accept/reject only. Audio stays on the iPhone. |
+| iOS app scope *(2026-12-01)* | **Only for fitness sync (M6).** Notifications, calls, media and time use iOS's own ANCS/AMS/CTS, and Phase 0 showed the watch keeps that link up with no iOS app after the first pairing (§1.4). | M1–M5 are watch-only and built on Linux; no Mac needed until M6. The 7-day re-sign only pauses fitness sync. First pairing is done from iPhone Settings → Bluetooth, no app at all (§1.4, verified 2026-12-01). |
 
 ---
 
@@ -77,9 +79,24 @@ Date: 2026-11-23
 Tether is for one owner on one watch + one phone, so every ADB-level privilege and Bluetooth setting is fair game.
 Play-policy limits don't apply.
 
+* **Both sides reconnect** (changed 2026-12-01 after Phase 0). While the link is down the watch advertises for the iOS
+  app **and** keeps a background LE connect (`connectGatt(autoConnect = true)`) pending to the bonded iPhone. Whichever
+  side connects first, the same ANCS client runs on that link. iOS sometimes reconnects by itself (BT toggle, back in
+  range) and sometimes doesn't (after a watch reboot), so both paths are needed. After the first pairing the link does
+  not depend on the iOS app at all: ANCS/AMS/CTS work even when the app is killed or its 7-day signature has expired.
 * **Watch**
-  * The link lives in the `TetherService` FGS. A watchdog restarts advertising whenever no central is connected
-    (immediately on disconnect, then re-checks every 60 s). The service also restarts on boot and on app update.
+  * The link lives in the `TetherService` FGS. On disconnect it immediately restarts advertising and re-arms the
+    background connect; a watchdog re-checks both every 60 s. The service also restarts on boot and on app update.
+  * Target device: the iPhone address saved on the last bonded link, else the bonded device with Apple's iAP2 SDP
+    record (`00000000-deca-fade-deca-deafdecacafe`).
+  * Android 16 quirks to handle (Phase 0):
+    * If the iPhone connects first while the background connect is pending, the pending client never gets its
+      connect callback. On link up from the server side, replace it with a direct connect.
+    * The cached GATT table of the iPhone can go stale (status 1, invalid handle on every op). Refresh the cache and
+      discover again, once per connection.
+    * No ATT over BR/EDR on this watch, so GATT can't ride the Classic link iOS opens on its own.
+    * Pairing is started by the iPhone only (the watch's own `createBond()` raced it and lost the LE keys); the watch
+      falls back to `createBond()` after 15 s of nothing.
   * `tools/watch-setup.sh` makes the app exempt from Doze and App Standby:
     * deviceidle whitelist
     * `RUN_ANY_IN_BACKGROUND` allow
@@ -90,12 +107,24 @@ Play-policy limits don't apply.
     Advertising stops while connected.
 * **iPhone**
   * CoreBluetooth state restoration + a pending `connect()` after every disconnect + `retrievePeripherals(withIdentifiers:)`
-    by the saved identifier, so there's no scanning after the first pairing.
+    by the saved identifier, so there's no scanning after the first pairing. Needed for the first pairing and for
+    app-level features (fitness sync); not needed to keep ANCS/AMS/CTS flowing.
   * ANCS/AMS/CTS are served by iOS, so notifications don't need the app awake.
   * Rule: **never force-quit Tether on iOS** (that disables restoration).
 * **Link tuning (M2+):** request high connection priority only during sync batches and incoming calls.
   Otherwise use balanced, to save watch battery.
-* **Measured:** Phase 0 checks reconnect after walking out of range and after a reboot. The M2 24 h soak checks stability.
+* **Pairing without the iOS app** *(verified 2026-12-01)*: open the watch's Settings → Connections →
+  Bluetooth (makes it discoverable over Classic) → on the iPhone, Settings → Bluetooth → *Other Devices* → tap the
+  watch → confirm the code on both. iOS pairs over Classic and derives the LE keys (CTKD), so the bond is `DUAL` with
+  `le_linkkey_known` and persistent. iOS then opens the LE link by itself and ANCS starts (pair 21:14 → ANCS +4 s;
+  BT toggle afterwards → ANCS +1.5 s). The same steps re-pair after a bond loss: first *Forget This Device* on the
+  iPhone, then unpair the iPhone on the watch (never the Wear OS companion phone).
+  * Not working: pairing through nRF Connect (path 2a). nRF Connect connected, but no read of the encrypted Info
+    characteristic reached the watch, and iOS refused the watch's own pairing request (`PAIRING_FAILED` within 75 ms).
+    The watch must not try to start pairing on an LE link; see the M2 note.
+* **Measured (Phase 0, `docs/progress/phase0.md`):** BT toggle → ANCS back in 0.8 s; watch reboot → ANCS 1 s after the
+  service starts (~2 min 20 s after reboot, boot-bound); unattended OTA → 3.3 s after the service starts; out of range
+  and back → ANCS 2.4 s after the link returns. All with the iOS app expired. The M2 24 h soak checks stability.
 
 ---
 
@@ -124,12 +153,12 @@ Treaty/
 │   ├── ble/                Advertiser, TetherGattServer, GattClient (op queue), AncsClient, AmsClient, CtsClient
 │   ├── notify/             NotificationPresenter, CallActivity (full-screen), action receivers
 │   └── health/             PassiveListenerService, capability check, boot-time→Instant conversion
-├── iosKit/        KMP iOS-only module → framework "TetherKit" (Compose Multiplatform UI + CoreBluetooth)
+├── iosKit/        KMP iOS-only module → framework "TetherKit" (Compose Multiplatform UI + CoreBluetooth)   [added in M6]
 │   └── iosMain/
 │       ├── ui/             CMP screens: pairing, status, sync log, settings
 │       ├── ble/            TetherCentral (CBCentralManager + restoration), peripheral delegate, op queue
 │       └── health/         HealthWriter interface (implemented in Swift)
-└── iosApp/        Xcode project (Swift shell)
+└── iosApp/        Xcode project (Swift shell). Until M6 it keeps the Phase 0 spike as a re-pair fallback   [rebuilt in M6]
     ├── iOSApp.swift        AppDelegate adaptor → TetherKit.start(), hosts ComposeUIViewController
     └── Health/HealthKitWriter.swift   thin wrapper: authorization, HKQuantitySample save, sync identifiers
 ```
@@ -313,19 +342,24 @@ Each milestone ends with a short demo + notes in `docs/progress/Mx.md`.
 
 ### M1 — Scaffold & codecs
 * Move `androidApp` → `wearApp` (Wear manifest, `uses-feature android.hardware.type.watch`, standalone meta-data).
-* Strip Compose from `shared`. Add `iosKit`. Bump versions per §3. Point the Xcode build phase at `:iosKit:embedAndSignAppleFrameworkForXcode`.
+* Strip Compose from `shared`. Bump versions per §3. `shared` keeps its iOS targets (so M6 can reuse the codecs and
+  sync code), but nothing iOS is built or checked until M6. `iosKit` and the Xcode wiring move to M6.
 * Pure-Kotlin codecs for ANCS, AMS, CTS and the Tether protocol, plus the DataSource reassembler.
 * **Done:** `./gradlew :shared:allTests :wearApp:assembleDebug` is green on Linux.
   * Codec tests use golden byte vectors from Apple's ANCS/AMS specs, including fragmented Data Source responses and error codes `0xA0–0xA3`.
-  * The iOS app builds and launches on the iPhone from the Mac showing a CMP "Hello Tether" screen.
 
 ### M2 — Robust link (no features yet)
 * Watch: `TetherService` FGS + Ongoing Activity, advertiser, GATT server, serialized GATT client op queue,
   bond management, boot restart, ADB setup script.
-* iOS: `TetherCentral` with restoration and pending-connect reconnect. Connection status UI on both sides.
+* Both-sides reconnect per §1.4: advertising + background LE connect, with the Android 16 workarounds.
+  Connection status on the watch (Ongoing Activity + complication). No iOS app.
+* Pairing and re-pairing from iPhone Settings (§1.4), written up as a short how-to in `docs/`.
+* Drop the watch's `createBond()` fallback: iOS refuses watch-initiated LE pairing, and it raced the iPhone's own
+  pairing in Phase 0.
 * **Done:**
+  * First pairing done from iPhone Settings only (no Tether iOS app installed), and ANCS works.
   * Link re-establishes within **30 s** after: walking out of range and back, watch reboot, BT toggle on either side,
-    and iOS app killed by the system (simulated via `kill -9` from Xcode, which preserves restoration).
+    and iPhone reboot. No iOS app installed or running.
   * **24 h soak** with no manual intervention. Watch battery impact noted from `dumpsys batterystats`.
 
 ### M3 — Notifications (feature 1)
@@ -361,7 +395,12 @@ Each milestone ends with a short demo + notes in `docs/progress/Mx.md`.
   * Spotify and Apple Music: track title appears within 2 s of a change, and all five controls work.
   * Drift and timezone mismatch are shown correctly after you deliberately set the watch clock wrong.
 
-### M6 — Fitness sync (feature 4)
+### M6 — iOS app + fitness sync (feature 4)
+* **Prerequisite:** confirm the Personal Team allows the HealthKit and Background Modes capabilities (Phase 0 left this open).
+* iOS app scaffolding (moved from M1/M2): add `iosKit`, point the Xcode build phase at
+  `:iosKit:embedAndSignAppleFrameworkForXcode`, CMP screens (status, sync log, settings).
+  `TetherCentral` with restoration and pending-connect reconnect, used for the custom fitness service only.
+  ANCS/AMS/CTS stay on the watch's side of the link, so the app joins the existing link and never owns it.
 * Watch: capability check, then `PassiveMonitoringClient` for `HEART_RATE_BPM` + `STEPS`.
   Boot-relative timestamps are converted to `Instant`. Records go into Room with a monotonic seq.
   Sync sender per §4.
@@ -372,6 +411,7 @@ Each milestone ends with a short demo + notes in `docs/progress/Mx.md`.
     and HR samples appear in Health with correct timestamps/timezone.
   * Killing the link mid-batch 10 times produces **zero duplicates and zero gaps** (seq audit view on the iPhone).
   * Locked-phone sync queues and flushes on unlock.
+  * Notifications, calls and media keep working with the iOS app killed or expired (no regression from M2–M5).
 
 ### M7 — Hardening
 * Battery tuning (advertising intervals once bonded, connection parameters, batching thresholds).
@@ -391,12 +431,13 @@ Each milestone ends with a short demo + notes in `docs/progress/Mx.md`.
 | R4 | **Passive HR on Galaxy Watch 4 via Health Services is sparse or unsupported** (Samsung samples on its own schedule). | Med / med | Capability check at startup. Accept whatever sample density the platform gives (it's raw data either way). Optional later: exercise-mode HR via `ExerciseClient`. Samsung Health Sensor SDK is a fallback but needs partner approval, so not planned. |
 | R5 | **CTS "time sync" can't set the watch clock**. `SET_TIME` / `SET_TIME_ZONE` are privileged and can't be granted via `pm grant`. | High (certain) / low | Redefine the feature as drift + timezone detection and a warning. Keep the watch on auto time via Wi-Fi NTP. During M5, investigate (no promises) whether a shell-level command (`cmd time_detector …` / `cmd alarm …`) helps from the ADB script. |
 | R5a | *(found in Phase 0)* **Standalone watch has no time source at all**: it was at 2024-11-04 on 2026-11-23. No NTP, no companion. | Certain / high | Correct it from the ADB host with `cmd time_detector suggest_network_time` (a `tools/watch-time-sync.sh`, run whenever ADB is connected). The watch app tracks the iPhone-vs-watch offset from CTS on every connect and uses it to correct its own timestamps (health samples, logs), so data stays right even when the clock drifts. |
-| R6 | **Free Apple ID**: 7-day expiry, capability limits (HealthKit / Background Modes need confirming). | Certain / med | Confirm capabilities in Phase 0 step 3b. Weekly re-sign calendar reminder. An expired app keeps the bond, and ANCS keeps working because it's system-side, so only fitness sync pauses. Upgrade path: a paid account if limits bite. |
+| R6 | **Free Apple ID**: 7-day expiry, capability limits (HealthKit / Background Modes need confirming). | Certain / med | Confirm capabilities in Phase 0 step 3b. Weekly re-sign calendar reminder. An expired app keeps the bond, and ANCS keeps working because it's system-side and the watch reconnects by itself (§1.4, verified in Phase 0), so only fitness sync pauses. Upgrade path: a paid account if limits bite. |
 | R7 | **iOS 27 beta + Xcode beta + Kotlin/Native** compatibility (K/N supports specific Xcode versions). CoreBluetooth beta bugs. | Med / med | Build the framework with whatever Xcode K/N supports and deploy with the beta Xcode if needed, with `kotlin.apple.xcodeCompatibility.nowarn=true`. Pin known-good beta builds in notes. Re-run the Phase 0 spike after each iOS beta update. |
 | R8 | **GATT client + server on one link** on Android: op-queue races, `status 133`, duplicate connections, `onNotificationSent` flow control. | High / med | Single serialized op queue with timeouts. Never more than one outstanding GATT op. Refresh/rebond paths. Unit-testable state machine in `shared`. |
 | R9 | **HealthKit writes fail while the iPhone is locked** (protected data) during background BLE wakes. | Certain / med | ACK on local durable outbox, not on HealthKit. Flush on unlock. Idempotent sync identifiers. |
 | R10 | **Notification storms / large attributes** (group chats) → slow Data Source, BLE congestion. | Med / low | Cap Title 64 / Message 256 bytes. Fetch attributes lazily for Silent+PreExisting. Coalesce Modified events per uid. |
-| R11 | **Bond / identity loss**: iOS beta update, "Forget this device", or watch BT reset drops the bond or changes the identity address → silent disconnection. | Med / high | Watch detects auth failures and re-enters pairing mode (low-latency advertising). The iOS app falls back to scanning when `retrievePeripherals` returns nothing. A one-tap "re-pair" flow on both sides. Phase 0 notes the exact re-pair steps. |
+| R11 | **Bond / identity loss**: iOS beta update, "Forget this device", or watch BT reset drops the bond or changes the identity address → silent disconnection. | Med / high | Watch detects auth failures and re-enters pairing mode (low-latency advertising). The iOS app falls back to scanning when `retrievePeripherals` returns nothing. A one-tap "re-pair" flow on both sides. Phase 0 notes the exact re-pair steps. *(2026-12-01: until M6, re-pair from iPhone Settings per §1.4; the watch side stays as described.)* |
+| R12 | **iOS stops serving the link without an app**: a future iOS update could stop accepting the watch's own reconnect, or limit ANCS to apps that connect. | Low / high | Detect it: the M2 checks run with no iOS app, and are re-run after each iOS update. Fallback: the Phase 0 spike in `iosApp/` already keeps the link with restoration + pending connect; bring `TetherCentral` forward from M6. |
 
 ---
 
@@ -411,3 +452,7 @@ Each milestone ends with a short demo + notes in `docs/progress/Mx.md`.
 * 2026-11-23: plan approved. `iosKit` module: yes. CTS: drift/timezone detection only.
 * Package/bundle id: still `com.example.treaty.*`. The watch spike uses `com.example.treaty.wear`. The iOS spike bundle id
   is `com.example.treaty.tether` and may need a unique suffix for the free team. To be finalised before M1.
+* 2026-12-01: Phase 0 verdict **GO** (`docs/progress/phase0.md`). §1.4 changed: both sides reconnect; the watch keeps a
+  background LE connect to the bonded iPhone, so the link no longer depends on the iOS app after the first pairing.
+* 2026-12-01 (approved): the iOS app is needed only for fitness sync. M1–M5 are watch-only; the
+  iOS app (`iosKit`, `TetherCentral`, HealthKit) is built in M6. First pairing and re-pairing are done from iPhone Settings.

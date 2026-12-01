@@ -21,6 +21,7 @@ import android.os.Handler
 class AncsSpikeClient(
     private val context: Context,
     private val handler: Handler,
+    private val onLinkUp: (BluetoothDevice) -> Unit,
     private val onLinkLost: (reason: String) -> Unit,
 ) {
     private var gatt: BluetoothGatt? = null
@@ -50,6 +51,7 @@ class AncsSpikeClient(
     private val appNames = HashMap<String, String>()
     private var preExistingFetched = 0
     private var awaitingBond = false
+    private var cacheRefreshed = false
     private val requestTimeout = Runnable {
         SpikeStatus.warn("ANCS request $inFlight got no complete Data Source response")
         inFlight = null
@@ -59,23 +61,38 @@ class AncsSpikeClient(
 
     val isActive get() = gatt != null
 
-    fun connect(d: BluetoothDevice) {
+    /** Set once this client's connect callback arrives; cleared by [close]. */
+    var connected = false
+        private set
+
+    /** Set once the NotificationSource subscription succeeds; cleared by [close]. */
+    var subscribed = false
+        private set
+
+    /** autoConnect = true: the watch-initiated background reconnect (SpikeService.armReconnect). */
+    fun connect(d: BluetoothDevice, transport: Int = BluetoothDevice.TRANSPORT_LE, autoConnect: Boolean = false) {
         if (gatt != null) return
         device = d
-        SpikeStatus.log("client: connectGatt to ${d.address} bond=${bondName(d.bondState)}")
-        gatt = d.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+        SpikeStatus.log(
+            "client: connectGatt to ${d.address} bond=${bondName(d.bondState)} transport=$transport autoConnect=$autoConnect",
+        )
+        gatt = d.connectGatt(context, autoConnect, callback, transport)
         if (gatt == null) SpikeStatus.warn("connectGatt returned null")
     }
 
     fun close() {
         handler.removeCallbacks(opTimeout)
         handler.removeCallbacks(requestTimeout)
+        handler.removeCallbacks(bondFallback)
         ops.clear(); current = null
         requests.clear(); inFlight = null
         reassembler.reset()
         events.clear()
         preExistingFetched = 0
         awaitingBond = false
+        cacheRefreshed = false
+        connected = false
+        subscribed = false
         gatt?.close()
         gatt = null
         device = null
@@ -135,9 +152,26 @@ class AncsSpikeClient(
         if (d.bondState == BluetoothDevice.BOND_BONDED) {
             subscribe()
         } else {
-            awaitingBond = true
-            val started = d.createBond()
-            SpikeStatus.log("client: not bonded, createBond() -> $started (waiting for BOND_BONDED)")
+            awaitBond("services discovered")
+        }
+    }
+
+    /**
+     * The iPhone owns pairing: reading Tether's encrypted characteristic makes iOS start it. A second,
+     * watch-initiated pairing races it (seen 2026-11-24: createBond() during BONDING aborted the iPhone's
+     * pairing), so the watch only calls createBond() if nothing has happened for [BOND_FALLBACK_MS].
+     */
+    private fun awaitBond(why: String) {
+        awaitingBond = true
+        handler.removeCallbacks(bondFallback)
+        SpikeStatus.log("client: not bonded yet ($why, bond=${bondName(device?.bondState ?: -1)}), waiting for the iPhone to pair")
+        handler.postDelayed(bondFallback, BOND_FALLBACK_MS)
+    }
+
+    private val bondFallback = Runnable {
+        val d = device ?: return@Runnable
+        if (awaitingBond && d.bondState == BluetoothDevice.BOND_NONE) {
+            SpikeStatus.log("client: no pairing after ${BOND_FALLBACK_MS / 1000} s, createBond() -> ${d.createBond()}")
         }
     }
 
@@ -155,6 +189,25 @@ class AncsSpikeClient(
         // Data Source first so no attribute response can be missed, then Notification Source.
         enableNotify(ancs.getCharacteristic(BleUuids.ANCS_DATA_SOURCE), "DataSource")
         enableNotify(ancs.getCharacteristic(BleUuids.ANCS_NOTIFICATION_SOURCE), "NotificationSource")
+    }
+
+    /**
+     * Status 1 (invalid handle) right after a cached discovery: the iPhone's GATT table changed since the watch cached
+     * it (seen 2026-12-01 on a watch-initiated connect). Drop the cache and discover again, once per connection.
+     * Returns false if we already tried.
+     */
+    private fun onStaleHandles(what: String): Boolean {
+        val g = gatt ?: return false
+        if (cacheRefreshed) return false
+        cacheRefreshed = true
+        handler.removeCallbacks(opTimeout)
+        ops.clear()
+        current = null
+        // BluetoothGatt.refresh() is hidden; reflection is fine for a personal-use spike.
+        val ok = runCatching { g.javaClass.getMethod("refresh").invoke(g) as Boolean }.getOrElse { false }
+        SpikeStatus.log("client: $what -> invalid handle, GATT cache refresh=$ok, discovering again")
+        enqueue("discoverServices (fresh)") { it.discoverServices() }
+        return true
     }
 
     private fun enableNotify(c: BluetoothGattCharacteristic?, name: String) {
@@ -260,6 +313,8 @@ class AncsSpikeClient(
                 when (newState) {
                     BluetoothProfile.STATE_CONNECTED -> {
                         SpikeStatus.log("client: connected (status=$status)")
+                        connected = true
+                        onLinkUp(g.device) // no-op if the server side already reported this link
                         onConnected()
                     }
                     BluetoothProfile.STATE_DISCONNECTED -> {
@@ -293,7 +348,11 @@ class AncsSpikeClient(
                 when {
                     status == BluetoothGatt.GATT_SUCCESS -> {
                         SpikeStatus.log("subscribed to ANCS $which")
-                        if (d.characteristic.uuid == BleUuids.ANCS_NOTIFICATION_SOURCE) SpikeStatus.ancs = "subscribed"
+                        if (d.characteristic.uuid == BleUuids.ANCS_NOTIFICATION_SOURCE) {
+                            SpikeStatus.ancs = "subscribed"
+                            subscribed = true
+                            LinkIndicator.set(context, LinkState.LINKED)
+                        }
                         opDone()
                     }
                     status in AUTH_FAILURES -> {
@@ -301,15 +360,16 @@ class AncsSpikeClient(
                         handler.removeCallbacks(opTimeout)
                         ops.clear()
                         current = null
-                        awaitingBond = true
                         val d0 = device
                         if (d0?.bondState == BluetoothDevice.BOND_BONDED) {
                             // Stale bond (e.g. iPhone forgot us): R11. Spike just reports it.
+                            awaitingBond = true
                             SpikeStatus.warn("auth failure while bonded: remove the bond on both devices and re-pair")
-                        } else if (d0?.bondState == BluetoothDevice.BOND_NONE) {
-                            d0.createBond()
+                        } else {
+                            awaitBond("CCCD auth required")
                         }
                     }
+                    status == GATT_INVALID_HANDLE && onStaleHandles("CCCD $which") -> Unit
                     else -> {
                         SpikeStatus.warn("CCCD $which write failed status=$status")
                         opDone()
@@ -362,6 +422,8 @@ class AncsSpikeClient(
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 val t = runCatching { CurrentTime.decode(value).toString() }.getOrElse { value.toHex() }
                 SpikeStatus.log("CTS iPhone time: $t | watch: ${java.time.LocalDateTime.now().withNano(0)}")
+            } else if (status == GATT_INVALID_HANDLE && onStaleHandles("CTS read")) {
+                return
             } else {
                 SpikeStatus.warn("CTS read failed status=$status")
             }
@@ -398,7 +460,9 @@ class AncsSpikeClient(
         private const val MAX_PRE_EXISTING_FETCH = 10
 
         // 5 insufficient authentication, 8 insufficient authorization, 15 insufficient encryption, 137 auth fail
+        private const val GATT_INVALID_HANDLE = 1
         private val AUTH_FAILURES = setOf(5, 8, 15, 137)
+        private const val BOND_FALLBACK_MS = 15_000L
 
         val NOTIFICATION_ATTRS = listOf(
             AttrRequest(Ancs.ATTR_APP_IDENTIFIER),

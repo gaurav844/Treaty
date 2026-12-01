@@ -1,101 +1,100 @@
-# Watch facts — 2026-11-23T19:24:51+05:30
+# Watch facts — 2026-12-01T20:39:58+05:30
 ro.product.manufacturer              samsung
 ro.product.model                     SM-R870
-ro.build.version.release             14
-ro.build.version.sdk                 34
-ro.build.display.id                  AW2E.240318.016.R870XXU1IXK1
-ro.build.version.security_patch      2024-10-01
-ro.build.version.oneui               60000
+ro.build.version.release             16
+ro.build.version.sdk                 36
+ro.build.display.id                  BP2A.250325.020.R870XXS2JZG3
+ro.build.version.security_patch      2026-08-05
+ro.build.version.oneui               80000
 ro.cw.build.wear_sdk.version         
 
 ## Health Services / companion packages
 package:com.samsung.android.shealthmonitor
 package:com.google.android.wearable.app
-package:com.google.android.wearable.app.overlay.refsysui.default
 package:com.samsung.android.wear.shealth
 package:com.google.android.wearable.healthservices
 
 ## Time settings
-auto_time=1  auto_time_zone=1  tz=Asia/Calcutta
+auto_time=1  auto_time_zone=1  tz=Asia/Kolkata
 
 ## Bluetooth (adapter state, LE capabilities, bonded devices)
   enabled: true
   state: ON
   address: XX:XX:XX:XX:F2:78
   name: Galaxy Watch4 (2TWM)
-  time since enabled: 00:35:46.417
+  time since enabled: 00:06:31.175
 Enable log:
-  11-04 08:25:49.371  Enabled  due to APPLICATION_REQUEST by android
-0 BLE apps registered
+  12-01 20:33:21.443 	Package [android] requested to [Enable]. 	Reason is SYSTEM_BOOT
+  12-01 20:33:28.373 	Package [android] requested to [Enable]. 	Reason is APPLICATION_REQUEST
+Number of Ble app registered: 0
   mEnable:true
   mQuietEnable:false
   mEnableExternal:true
   mQuietEnableExternal:false
-	[ ]: autoConnectOnMultipleHfpWhenNoA2dpDevice             auto_connect_on_multiple_hfp_when_no_a2dp_device
-	[ ]: brcmBetterLeScanParams                               brcm_better_le_scan_params
-	[ ]: btaDmDeferDeviceDiscoveryStateChangeUntilRnrComplete bta_dm_defer_device_discovery_state_change_until_rnr_complete
-	[ ]: clearCollisionStateOnPairingComplete                 clear_collision_state_on_pairing_complete
-	[■]: divideLongSingleGapData                              divide_long_single_gap_data
-	[ ]: enableSniffOffload                                   enable_sniff_offload
-	[■]: fixLeOobPairingBypass                                fix_le_oob_pairing_bypass
-	[■]: fixLePairingPasskeyEntryBypass                       fix_le_pairing_passkey_entry_bypass
-	[ ]: fixNonconnectableScannableAdvertisement              fix_nonconnectable_scannable_advertisement
-	[ ]: gattCleanupRestrictedHandles                         gatt_cleanup_restricted_handles
-	[ ]: handleDeliverySendingFailureEvents                   handle_delivery_sending_failure_events
-	[■]: ignoreBondTypeForLe                                  ignore_bond_type_for_le
-	[ ]: l2capTxCompleteCbInfo                                l2cap_tx_complete_cb_info
-	[■]: leAudioDevTypeDetectionFix                           le_audio_dev_type_detection_fix
-	[■]: leAudioFastBondParams                                le_audio_fast_bond_params
-	[ ]: lePeriodicScanningReassembler                        le_periodic_scanning_reassembler
-	[ ]: leScanFixRemoteException                             le_scan_fix_remote_exception
-	[■]: leScanParametersFix                                  le_scan_parameters_fix
-	[■]: leaudioActiveDeviceManagerGroupHandlingFix           leaudio_active_device_manager_group_handling_fix
-	[ ]: leaudioAddSamplingFrequencies                        leaudio_add_sampling_frequencies
-	[■]: leaudioApiSynchronizedBlockFix                       leaudio_api_synchronized_block_fix
-	[ ]: leaudioBroadcastAudioHandoverPolicies                leaudio_broadcast_audio_handover_policies
-	[ ]: leaudioBroadcastFeatureSupport                       leaudio_broadcast_feature_support
-	[ ]: leaudioBroadcastMonitorSourceSyncStatus              leaudio_broadcast_monitor_source_sync_status
-	[ ]: leaudioBroadcastVolumeControlForConnectedDevices     leaudio_broadcast_volume_control_for_connected_devices
-	[ ]: leaudioCallbackOnGroupStreamStatus                   leaudio_callback_on_group_stream_status
-	[ ]: leaudioCodecConfigCallbackOrderFix                   leaudio_codec_config_callback_order_fix
-	[ ]: leaudioDynamicSpatialAudio                           leaudio_dynamic_spatial_audio
-	[■]: leaudioEnableHealthBasedActions                      leaudio_enable_health_based_actions
-	[ ]: leaudioHalClientAsrc                                 leaudio_hal_client_asrc
-	[■]: leaudioMcsTbsAuthorizationRebondFix                  leaudio_mcs_tbs_authorization_rebond_fix
-	[ ]: leaudioMulticodecAidlSupport                         leaudio_multicodec_aidl_support
-	[ ]: leaudioMultipleVocsInstancesApi                      leaudio_multiple_vocs_instances_api
-	[ ]: leaudioStartStreamRaceFix                            leaudio_start_stream_race_fix
-	[■]: leaudioUnicastInactivateDeviceBasedOnContext         leaudio_unicast_inactivate_device_based_on_context
-	[■]: leaudioVolumeChangeOnRingtoneFix                     leaudio_volume_change_on_ringtone_fix
-	[ ]: nrpaNonConnectableAdv                                nrpa_non_connectable_adv
-	[ ]: oppFixMultipleNotificationsIssues                    opp_fix_multiple_notifications_issues
-	[■]: reportVscDataFromTheGdController                     report_vsc_data_from_the_gd_controller
-	[ ]: runBleAudioTicksInWorkerThread                       run_ble_audio_ticks_in_worker_thread
-	[ ]: unixFileSocketCreationFailure                        unix_file_socket_creation_failure
-	[■]: useDspCodecWhenControllerDoesNotSupport              use_dsp_codec_when_controller_does_not_support
-	[ ]: useEntireMessageHandle                               use_entire_message_handle
-	[ ]: useLeShimConnectionMapGuard                          use_le_shim_connection_map_guard
-  Name: Galaxy Watch4 (2TWM)
-  Address: XX:XX:XX:XX:F2:78
-  ScanMode: SCAN_MODE_CONNECTABLE
-  ConnectionState: STATE_DISCONNECTED
-  State: ON
-  A2dpOffloadEnabled: true
-  Bonded devices:
-    11-04 08:26:29.456 (uid/pid=1000/0) SCAN_MODE_CONNECTABLE
-    11-04 08:26:38.285 (uid/pid=10122/0) SCAN_MODE_CONNECTABLE
-sSnoopLogSettingAtEnable = EMPTY
-sDefaultSnoopLogSettingAtEnable = empty
-Enabled Profile Services:
-AdapterState:
- rec[0]: time=11-04 08:25:59.030 processed=OffState org=OffState dest=TurningBleOnState what=3(0x3) BLE_TURN_ON
- rec[1]: time=11-04 08:26:01.382 processed=TurningBleOnState org=TurningBleOnState dest=BleOnState what=7(0x7) BLE_STARTED
- rec[2]: time=11-04 08:26:01.455 processed=BleOnState org=BleOnState dest=TurningOnState what=1(0x1) USER_TURN_ON
-  [5] com.google.android.gms.persistent (RFCOMM)
-SilenceDeviceManager:
-  Address            | Is silenced?
-    XX:XX:XX:XX:47:65 last_active_time=0 {profile connection policy(A2DP=-1|A2DP_SINK=-1|CSIP_SET_COORDINATOR=-1|HEADSET=-1|HEADSET_CLIENT=-1|HID_HOST=-1|PAN=-1|PBAP=-1|PBAP_CLIENT=-1|MAP=-1|MAP_CLIENT=-1|SAP=-1|HAP=-1|HEARING_AID=-1|LE_AUDIO=-1|VOLUME_CONTROL=-1|LE_CALL_CONTROL=-1|LE_BROADCAST_ASSISTANT=-1|BATTERY=-1), optional codec(support=-1|enabled=-1), isActiveHfpDevice (false), custom metadata(manufacturer_name=null|model_name=null|software_version=null|hardware_version=null|companion_app=null|main_icon=null|is_untethered_headset=null|untethered_left_icon=null|untethered_right_icon=null|untethered_case_icon=null|untethered_left_battery=null|untethered_right_battery=null|untethered_case_battery=null|untethered_left_charging=null|untethered_right_charging=null|untethered_case_charging=null|enhanced_settings_ui_uri=null|device_type=null|main_battery=null|main_charging=null|main_low_battery_threshold=null|untethered_left_low_battery_threshold=null|untethered_right_low_battery_threshold=null|untethered_case_low_battery_threshold=null|spatial_audio=null|fastpair_customized=null|le_audio=null|gmcs_cccd=null|gtbs_cccd=null|exclusive_manager=null), hfp client audio policy(callEstablishAudioPolicy=0|connectingTimeAudioPolicy=0|inBandRingtoneAudioPolicy=0)}
-    XX:XX:XX:XX:3A:65 last_active_time=0 {profile connection policy(A2DP=-1|A2DP_SINK=-1|CSIP_SET_COORDINATOR=-1|HEADSET=-1|HEADSET_CLIENT=100|HID_HOST=-1|PAN=-1|PBAP=-1|PBAP_CLIENT=-1|MAP=-1|MAP_CLIENT=-1|SAP=-1|HAP=-1|HEARING_AID=-1|LE_AUDIO=-1|VOLUME_CONTROL=-1|LE_CALL_CONTROL=-1|LE_BROADCAST_ASSISTANT=-1|BATTERY=-1), optional codec(support=-1|enabled=-1), isActiveHfpDevice (false), custom metadata(manufacturer_name=null|model_name=null|software_version=COMPANION_PRIMARY|hardware_version=null|companion_app=null|main_icon=null|is_untethered_headset=null|untethered_left_icon=null|untethered_right_icon=null|untethered_case_icon=null|untethered_left_battery=null|untethered_right_battery=null|untethered_case_battery=null|untethered_left_charging=null|untethered_right_charging=null|untethered_case_charging=null|enhanced_settings_ui_uri=null|device_type=null|main_battery=null|main_charging=null|main_low_battery_threshold=null|untethered_left_low_battery_threshold=null|untethered_right_low_battery_threshold=null|untethered_case_low_battery_threshold=null|spatial_audio=null|fastpair_customized=null|le_audio=null|gmcs_cccd=null|gtbs_cccd=null|exclusive_manager=null), hfp client audio policy(callEstablishAudioPolicy=0|connectingTimeAudioPolicy=0|inBandRingtoneAudioPolicy=0)}
-Profile: GattService
-      app_if: 5, appName: android.uid.system:1000
-      app_if: 6, appName: android.uid.system:1000
+	[??: a2dp_cleanup_on_remove_device
+	[ ]: a2dp_variable_aac_capability
+	[??: allow_gatt_connect_from_the_apps_without_making_leaudio_device_active
+	[??: auto_connect_on_multiple_hfp_when_no_a2dp_device
+	[??: avdt_handle_signaling_on_peer_failure
+	[??: avdt_handle_suspend_cfm_bad_state
+	[ ]: avdtp_prevent_double_suspend
+	[ ]: avoid_l2c_processing_while_stack_shutdown
+	[ ]: bluetooth_power_telemetry
+	[??: bta_dm_defer_device_discovery_state_change_until_rnr_complete
+	[ ]: btsec_check_controller_sc_support
+	[ ]: btsec_cycle_irks
+	[ ]: call_bluetooth_ready_before_profiles_start
+	[??: change_default_trackable_adv_number
+	[??: clear_auth_collision_state_on_pairing_complete
+	[ ]: clear_pairing_state_when_no_devrec
+	[??: connect_hap_on_other_profile_connect
+	[ ]: disconnect_acls_by_bredr_disabled
+	[ ]: do_not_hardcode_tmap_role_mask
+	[??: donot_validate_bond_state_from_profiles
+	[??: dont_send_hid_set_idle
+	[ ]: enable_battery_level_update_only_through_hf_indicator
+	[ ]: enable_ble_while_disabling_airplane
+	[??: enable_hap_by_default
+	[ ]: extend_and_randomize_role_switch_delay
+	[ ]: fix_buf_len_check_for_first_k_frame
+	[ ]: fix_lecoc_socket_available
+	[ ]: fix_started_module_race
+	[ ]: fix_unhandled_bqr_subevent
+	[??: fix_unusable_adv_slot_due_to_map_access
+	[ ]: gatt_clear_cache_on_factory_reset
+	[??: gatt_queue_cleanup_connected
+	[ ]: get_all_element_attributes_empty
+	[??: guard_bonded_device_properties
+	[ ]: handle_delivery_sending_failure_events
+	[ ]: ignore_unselected_hid_transport_states
+	[ ]: indicate_rfcomm_connection_complete_after_msc
+	[ ]: invalidate_hci_handle_on_acl_removal
+	[??: key_missing_ble_peripheral
+	[??: l2cap_tx_complete_cb_info
+	[??: le_appearance_after_ctkd
+	[??: le_ase_read_multiple_variable
+	[ ]: le_disconnect_notification_handling
+	[??: le_enc_on_reconnect
+	[??: le_encryption_refresh_failure_handling
+	[??: le_impl_ack_pause_disarmed
+	[ ]: le_peripheral_enc_failure
+	[ ]: le_scan_msft_support
+	[ ]: le_scan_remove_non_oneway_binder_calls
+	[ ]: le_subrate_api
+	[??: leaudio_add_aics_support
+	[??: leaudio_add_opus_codec_type
+	[??: leaudio_allow_leaudio_only_devices
+	[??: leaudio_bass_scan_with_internal_scan_controller
+	[??: leaudio_big_depends_on_audio_state
+	[??: leaudio_broadcast_api_get_local_metadata
+	[??: leaudio_broadcast_api_manage_primary_group
+	[??: leaudio_broadcast_monitor_source_sync_status
+	[??: leaudio_broadcast_prevent_resume_interruption
+	[??: leaudio_broadcast_primary_group_selection
+	[??: leaudio_broadcast_receive_state_processing_refactor
+	[??: leaudio_broadcast_resync_helper
+	[??: leaudio_broadcast_volume_control_for_connected_devices
+	[ ]: leaudio_config_profile_enabling
+	[ ]: leaudio_dev_options_respect_profile_sysprops
+	[ ]: leaudio_disable_broadcast_for_hap_device
+	[??: leaudio_gmap_client

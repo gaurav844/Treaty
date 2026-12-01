@@ -20,7 +20,7 @@ mkdir -p "$(dirname "$OUT")"
   echo "auto_time=$(adb shell settings get global auto_time | tr -d '\r')  auto_time_zone=$(adb shell settings get global auto_time_zone | tr -d '\r')  tz=$(adb shell getprop persist.sys.timezone | tr -d '\r')"
   echo
   echo "## Bluetooth (adapter state, LE capabilities, bonded devices)"
-  adb shell dumpsys bluetooth_manager | tr -d '\r' | grep -iE 'enabled:|state:|name:|address:|LE|extended|bonded|Bonded devices' | head -80
+  adb shell dumpsys bluetooth_manager | tr -d '\r' | grep -iE 'enabled:|state:|name:|address:|LE|extended|bonded|Bonded devices' | awk 'NR<=80'   # not head: SIGPIPE + pipefail
 } | sed -E 's/\b([0-9A-Fa-f]{2}:){4}([0-9A-Fa-f]{2}:[0-9A-Fa-f]{2})\b/XX:XX:XX:XX:\2/g' | tee "$OUT"  # mask MACs (file is committed)
 
 echo
