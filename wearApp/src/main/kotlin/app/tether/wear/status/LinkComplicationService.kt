@@ -1,4 +1,4 @@
-package app.tether.wear.spike
+package app.tether.wear.status
 
 import android.graphics.drawable.Icon
 import androidx.wear.watchface.complications.data.ComplicationData

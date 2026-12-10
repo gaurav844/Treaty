@@ -1,4 +1,4 @@
-package app.tether.wear.spike
+package app.tether.wear.ui
 
 import android.Manifest
 import android.app.Activity
@@ -16,21 +16,26 @@ import android.view.ViewTreeObserver
 import android.widget.ScrollView
 import android.widget.TextView
 import app.tether.wear.R
+import app.tether.wear.log.TetherLog
+import app.tether.wear.service.TetherService
+import app.tether.wear.status.LinkIndicator
+import app.tether.wear.status.LinkInfo
 
-/** Minimal status screen: requests permissions, starts [SpikeService], shows the live log. */
-class SpikeActivity : Activity() {
+/** Status screen: requests permissions, starts [TetherService], shows the link state and recent log. */
+class StatusActivity : Activity() {
 
     private lateinit var text: TextView
     private val ui = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
-            text.text = SpikeStatus.render()
+            text.text = render()
             ui.postDelayed(this, 1_000)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        TetherLog.init(this)
         val pad = (resources.displayMetrics.widthPixels * 0.12).toInt() // round screen inset
         text = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
@@ -53,13 +58,23 @@ class SpikeActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (hasBluetoothPermissions(this)) startService()
-        else SpikeStatus.warn("Bluetooth permissions denied; grant them via tools/watch-setup.sh")
+        else TetherLog.w("Bluetooth permissions denied; grant them via tools/watch-setup.sh")
     }
 
     override fun onResume() { super.onResume(); ui.post(refresh) }
     override fun onPause() { ui.removeCallbacks(refresh); super.onPause() }
 
-    private fun startService() = SpikeService.start(this)
+    private fun startService() = TetherService.start(this)
+
+    private fun render(): String = buildString {
+        appendLine("Tether")
+        appendLine(LinkIndicator.describe())
+        appendLine(LinkInfo.detail)
+        appendLine("mtu ${LinkInfo.mtu}  drift ${LinkInfo.driftSeconds?.let { "${it}s" } ?: "-"}")
+        appendLine("heartbeat ${LinkInfo.lastHeartbeat}")
+        appendLine()
+        TetherLog.recent().forEach { appendLine(it) }
+    }
 
     /**
      * The platform dismisses the splash at the first frame, which would cut the 850 ms icon animation short.
@@ -97,6 +112,7 @@ class SpikeActivity : Activity() {
                 add(Manifest.permission.BLUETOOTH_ADVERTISE)
             }
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            add(Manifest.permission.READ_PHONE_STATE)
         }
 
         fun hasBluetoothPermissions(ctx: Context): Boolean =

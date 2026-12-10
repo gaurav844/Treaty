@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-feature android:name="android.hardware.type.watch" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
@@ -17,6 +18,19 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Incoming iPhone calls: full-screen call screen -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Is the watch's own call screen already ringing (iPhone hands-free link)? -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Call history for iPhone calls (restricted: granted by tools/watch-setup.sh). -->
+    <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <!-- Lets Telecom bind CallRecorderService (app-op set by tools/watch-setup.sh). -->
+    <uses-permission android:name="android.permission.MANAGE_ONGOING_CALLS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.CALL_COMPANION_APP" />
+    <!-- Lets the call screen open over the watch face from the background (Android 16 blocks it otherwise) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:allowBackup="false"
@@ -30,7 +44,7 @@
             android:value="true" />
 
         <activity
-            android:name=".spike.SpikeActivity"
+            android:name=".ui.StatusActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -38,14 +52,23 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.IncomingCallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity="app.tether.wear.call" />
+
         <service
-            android:name=".spike.SpikeService"
+            android:name=".service.TetherService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
         <!-- Watch-face complication: iPhone link state (push-only) -->
         <service
-            android:name=".spike.LinkComplicationService"
+            android:name=".status.LinkComplicationService"
             android:exported="true"
             android:icon="@drawable/ic_stat_tether"
             android:label="iPhone link"
@@ -62,12 +85,23 @@
         </service>
 
         <receiver
-            android:name=".spike.BootReceiver"
+            android:name=".service.BootReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Sees the watch phone stack's calls (iPhone calls over hands-free) to fill the call history; no UI. -->
+        <service
+            android:name=".calls.CallRecorderService"
+            android:exported="true"
+            android:permission="android.permission.BIND_INCALL_SERVICE">
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="false" />
+            <meta-data android:name="android.telecom.INCLUDE_EXTERNAL_CALLS" android:value="false" />
+            <intent-filter>
+                <action android:name="android.telecom.InCallService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

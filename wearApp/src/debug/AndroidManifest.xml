@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: adb test hooks. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Fake incoming call: am broadcast -n app.tether.wear/.debug.DebugReceiver -a app.tether.wear.DEBUG_CALL
+             (optional boolean extra callStyle); end it with action app.tether.wear.DEBUG_END_CALL. -->
+        <receiver
+            android:name=".debug.DebugReceiver"
+            android:exported="true" />
+    </application>
+</manifest>

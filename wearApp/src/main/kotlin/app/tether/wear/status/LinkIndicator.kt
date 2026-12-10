@@ -1,4 +1,4 @@
-package app.tether.wear.spike
+package app.tether.wear.status
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -13,6 +13,8 @@ import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
 import app.tether.wear.R
+import app.tether.wear.log.TetherLog
+import app.tether.wear.ui.StatusActivity
 
 /**
  * Tether's own "is the iPhone connected" indicator. The system's phone icon only tracks the Wear OS
@@ -30,6 +32,8 @@ enum class LinkState(
     SEARCHING("Away", "Waiting for iPhone", R.drawable.ic_stat_tether_off),
     CONNECTING("…", "Connecting to iPhone", R.drawable.ic_stat_tether_off),
     LINKED("Linked", "iPhone linked", R.drawable.ic_stat_tether),
+    NOT_PAIRED("Pair", "Pair from iPhone Settings > Bluetooth", R.drawable.ic_stat_tether_off),
+    REPAIR("Re-pair", "Re-pair: forget the watch on the iPhone, then pair again", R.drawable.ic_stat_tether_off),
 }
 
 object LinkIndicator {
@@ -40,11 +44,30 @@ object LinkIndicator {
     @Volatile var state: LinkState = LinkState.OFF
         private set
 
+    /** Hands-free (HFP) link to the iPhone, which Samsung's call screen needs; null = unknown. */
+    @Volatile var callsReady: Boolean? = null
+        private set
+
+    /** Status line for the ongoing activity and the status screen. */
+    fun describe(): String =
+        if (state == LinkState.LINKED && callsReady == false) "${state.long} · calls: tap watch in iPhone Bluetooth"
+        else state.long
+
     /** Safe to call from any thread; no-op when the state doesn't change. */
     fun set(context: Context, new: LinkState) {
         if (new == state) return
         state = new
-        SpikeStatus.log("indicator: ${new.long}")
+        TetherLog.i("indicator: ${new.long}")
+        refresh(context)
+    }
+
+    fun setCallsReady(context: Context, ready: Boolean) {
+        if (ready == callsReady) return
+        callsReady = ready
+        refresh(context)
+    }
+
+    private fun refresh(context: Context) {
         val app = context.applicationContext
         app.getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(app))
         ComplicationDataSourceUpdateRequester
@@ -61,7 +84,7 @@ object LinkIndicator {
             .setSmallIcon(s.icon)
             .setColor(context.getColor(R.color.tether_watch))
             .setContentTitle("Tether")
-            .setContentText(s.long)
+            .setContentText(describe())
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -69,7 +92,7 @@ object LinkIndicator {
         OngoingActivity.Builder(context, NOTIF_ID, builder)
             .setStaticIcon(s.icon)
             .setTouchIntent(openApp(context))
-            .setStatus(Status.Builder().addTemplate(s.long).build())
+            .setStatus(Status.Builder().addTemplate(describe()).build())
             .build()
             .apply(context)
         return builder.build()
@@ -77,7 +100,7 @@ object LinkIndicator {
 
     fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
         context, 0,
-        Intent(context, SpikeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(context, StatusActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 }

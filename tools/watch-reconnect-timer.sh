@@ -14,13 +14,13 @@ LOG="${LOG:-$ROOT/build/reconnect-$(date +%Y%m%d-%H%M%S).log}"
 mkdir -p "$(dirname "$LOG")"
 : > "$LOG"
 
-adb logcat -v epoch -T 1 -s TetherSpike:I > "$LOG" &
+adb logcat -v epoch -T 1 -s Tether:I > "$LOG" &
 LOGCAT_PID=$!
 tail -n0 -F "$LOG" 2>/dev/null \
   | grep --line-buffered -E 'link (up|lost)|subscribed to ANCS NotificationSource|ANCS ADDED|bond |auth|createBond|bluetooth (on|off)' \
   | while IFS= read -r line; do
       ts="${line%%.*}"; ts="${ts// /}"
-      printf '  %s  %s\n' "$(date -d "@$ts" +%T 2>/dev/null || echo '?')" "${line#*TetherSpike: }"
+      printf '  %s  %s\n' "$(date -d "@$ts" +%T 2>/dev/null || echo '?')" "${line#*Tether: }"
     done &
 TAIL_PID=$!
 trap 'kill $LOGCAT_PID $TAIL_PID 2>/dev/null; echo; echo "log: $LOG"' EXIT

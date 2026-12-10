@@ -1,7 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// Still the Phase 0 spike service (plain platform APIs), now on the shared codecs. M2 replaces it with the real
-// TetherService; Compose for Wear arrives with the UI.
+// M2: TetherService (always-connected link) + iPhone notifications and calls as Wear OS system notifications.
+// Plain platform views for the small status and call screens.
 plugins {
     alias(libs.plugins.androidApplication)
 }
@@ -17,6 +17,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.wear.ongoing)
     implementation(libs.wear.complications.dataSource)
+    testImplementation(libs.kotlin.testJunit)
 }
 
 android {
@@ -27,8 +28,8 @@ android {
         applicationId = "app.tether.wear"
         minSdk = 30 // Wear OS 3
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0-m1"
+        versionCode = 2
+        versionName = "0.2.0-m2"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11

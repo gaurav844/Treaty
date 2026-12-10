@@ -13,7 +13,7 @@ It speaks Apple's own accessory protocols (**ANCS**, **AMS**, **CTS**) and adds 
 ![Compose Multiplatform](https://img.shields.io/badge/Compose_Multiplatform-1.12.2-4285F4?logo=jetpackcompose&logoColor=white)
 ![Wear OS](https://img.shields.io/badge/Wear_OS-API_30%2B-34A853?logo=wearos&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-CoreBluetooth_%2B_HealthKit-000000?logo=apple&logoColor=white)
-![Status](https://img.shields.io/badge/status-M1_done-FF8A5C)
+![Status](https://img.shields.io/badge/status-M2_done-FF8A5C)
 
 </div>
 
@@ -28,12 +28,12 @@ the rest on top.
 
 | # | Feature | Protocol | Status |
 |---|---|---|---|
-| 1 | iPhone notifications on the watch, with dismiss | ANCS | 🧪 decoding live on the watch (spike); full client in M3 |
-| 2 | Accept / reject calls | ANCS actions | 📋 planned (M4) |
+| 1 | iPhone notifications on the watch, with dismiss | ANCS | ✅ shown as Wear OS notifications (M2); dismiss → iPhone in M3 |
+| 2 | Calls: Samsung's call screen, audio on the watch, call history | Bluetooth hands-free (HFP) + ANCS | ✅ working (M2); fallback screen with ANCS answer/decline |
 | 3 | Media controls + time sync | AMS + CTS | 📋 planned (M5); codecs built, CTS read on every link |
 | 4 | Steps & heart rate → HealthKit | Custom GATT service | 📋 planned (M6); protocol codecs built |
 
-Out of scope: message replies, SMS, call audio.
+Out of scope: message replies, SMS.
 
 ## Architecture
 
@@ -96,7 +96,7 @@ Dependency versions were checked against Maven Central / Google Maven at plannin
 ## Repository layout
 
 ```
-├── wearApp/            Wear OS app, app.tether.wear (still the Phase 0 service; replaced in M2)
+├── wearApp/            Wear OS app, app.tether.wear: link service, notifications, calls, status
 ├── shared/             KMP module, app.tether.*: ANCS / AMS / CTS / Tether protocol codecs (models, sync, storage later)
 ├── iosApp/             Xcode project; Spike/ holds the Phase 0 CoreBluetooth test app (real iOS app in M6)
 ├── tools/
@@ -104,9 +104,12 @@ Dependency versions were checked against Maven Central / Google Maven at plannin
 │   ├── watch-facts.sh      record OS / Bluetooth facts of the watch
 │   ├── watch-time-sync.sh  set the watch clock from this computer
 │   ├── watch-reconnect-timer.sh  time the reconnect after walking out of range
+│   ├── watch-calls-helper.sh  keep the hands-free link up (Samsung call screen for iPhone calls)
+│   ├── hfp-keeper/         the helper's on-watch program
 │   └── icon/               single-source icon & splash generator
 └── docs/
     ├── PLAN.md             full plan: architecture, packet design, milestones, risks
+    ├── pairing.md          pairing, re-pairing, call setup
     └── progress/           per-phase runbooks and findings
 ```
 
@@ -120,7 +123,8 @@ adb pair <ip>:<pair-port> && adb connect <ip>:<port>
 
 tools/watch-setup.sh          # build, install, grant permissions, Doze-exempt, launch
 tools/watch-time-sync.sh      # fix the watch clock (standalone watches have no time source)
-adb logcat -s TetherSpike     # watch the link come up
+tools/watch-calls-helper.sh start  # after each watch reboot: iPhone calls on Samsung's call screen
+adb logcat -s Tether          # watch the link come up
 ```
 
 ### Pair the iPhone (no app needed)
@@ -128,9 +132,9 @@ adb logcat -s TetherSpike     # watch the link come up
 1. Watch: Settings → Connections → Bluetooth (keep the screen open so the watch is discoverable).
 2. iPhone: Settings → Bluetooth → *Other Devices* → tap the watch, confirm the code on both.
 3. iPhone: Settings → Bluetooth → ⓘ next to the watch → turn on **Share System Notifications**.
+4. iPhone, same list: tap the watch once to connect it as a hands-free device (calls on Samsung's call screen).
 
-iOS opens the LE link itself and notifications start within seconds. To re-pair, first *Forget This Device* on the
-iPhone, then unpair the iPhone on the watch (never the Wear OS companion phone). Details: [docs/progress/phase0.md](docs/progress/phase0.md).
+iOS opens the LE link itself and notifications start within seconds. Re-pairing and call setup: [docs/pairing.md](docs/pairing.md).
 
 ## Roadmap
 
@@ -138,7 +142,7 @@ iPhone, then unpair the iPhone on the watch (never the Wear OS companion phone).
 |---|---|---|
 | Phase 0 ✅ | ANCS spike + always-connected groundwork | a live iPhone notification is decoded in watch logcat; the bond survives reboot |
 | M1 ✅ | Scaffold & codecs | `app.tether` packages, codec tests green on Linux |
-| M2 | Robust link | reconnect < 30 s after range loss, reboot, BT toggle, iPhone reboot, with no iOS app; 24 h soak |
+| M2 ✅ | Robust link (+ notifications, calls) | reconnect < 30 s after range loss, reboot, BT toggle, iPhone reboot, with no iOS app; 24 h soak |
 | M3 | Notifications | 50/50 delivered, p95 < 3 s, two-way dismiss |
 | M4 | Calls | accept / reject from a full-screen watch UI |
 | M5 | Media + time | AMS controls; CTS drift detection |
@@ -149,12 +153,14 @@ The risk register (ANCS access, background limits, beta OS quirks, bond loss and
 
 ## Current status
 
-**Phase 0: GO** (2026-12-01), see [docs/progress/phase0.md](docs/progress/phase0.md). **M1 done**, see [docs/progress/M1.md](docs/progress/M1.md). Next: M2, the robust link.
+**Phase 0: GO** (2026-12-01), see [docs/progress/phase0.md](docs/progress/phase0.md). **M1 done**, see [docs/progress/M1.md](docs/progress/M1.md). **M2 done** (soak deferred), see [docs/progress/M2.md](docs/progress/M2.md).
 
 - ✅ Live iPhone notifications decoded on a Galaxy Watch4 (SM-R870, Android 16) from iOS 27.3.
 - ✅ The link survives watch reboots, unattended OS updates, Bluetooth toggles and walking out of range, with no iOS app.
 - ✅ Pairing works from iPhone Settings alone.
 - ✅ Shared ANCS / AMS / CTS / Tether-protocol codecs with 40 golden-byte tests.
+- ✅ iPhone notifications as normal Wear OS notifications; iPhone calls (incoming and outgoing) on Samsung's call screen
+  with audio on the watch and entries in the watch's call history.
 
 ## Disclaimer
 

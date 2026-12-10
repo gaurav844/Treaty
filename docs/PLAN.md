@@ -361,6 +361,9 @@ Each milestone ends with a short demo + notes in `docs/progress/Mx.md`.
   * Link re-establishes within **30 s** after: walking out of range and back, watch reboot, BT toggle on either side,
     and iPhone reboot. No iOS app installed or running.
   * **24 h soak** with no manual intervention. Watch battery impact noted from `dumpsys batterystats`.
+* Added 2026-12-02/10 (user): basic system notifications (from M3) and calls on Samsung's call screen through the
+  Bluetooth hands-free link, with Tether's own call screen as fallback and Tether-written call history (from M4).
+  Results: `docs/progress/M2.md`. The soak and battery measurement were deferred by the user.
 
 ### M3 — Notifications (feature 1)
 * Full ANCS client:
@@ -449,6 +452,11 @@ Each milestone ends with a short demo + notes in `docs/progress/Mx.md`.
 * After approval, I'll start with **Phase 0 only**, then stop and report results before M1.
 
 ## 9. Decisions log
+* 2026-12-10: iPhone calls go through Bluetooth hands-free (watch = hands-free unit, iPhone = audio gateway) so Samsung's
+  call screen and audio work for incoming and outgoing calls. iOS doesn't reconnect hands-free, so an adb-started
+  helper (`tools/watch-calls-helper.sh`) keeps it up until the next watch reboot; a self-restarting variant was put off.
+  M4's own call screen stays as the fallback when hands-free is down. Cover-to-mute stays watch-only.
+* 2026-12-10: battery and performance (24 h soak) deferred to later, by the user.
 * 2026-11-23: plan approved. `iosKit` module: yes. CTS: drift/timezone detection only.
 * Package/bundle id (decided 2026-12-01, M1): **`app.tether.*`**. `shared` → `app.tether.shared` (code under
   `app.tether.{ble,ancs,ams,cts,proto}`), watch app id and code → `app.tether.wear`. The iOS bundle id becomes
